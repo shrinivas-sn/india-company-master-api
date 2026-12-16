@@ -20,15 +20,15 @@ const DEFAULT_STATES = [
   'assam',
   'bihar',
   'chandigarh',
-  'chhattisgarh',
-  'dadra and nagar haveli',
+  'chattisgarh',
+  'dadra & nagar haveli',
   'daman and diu',
   'delhi',
   'goa',
   'gujarat',
   'haryana',
   'himachal pradesh',
-  'jammu and kashmir',
+  'jammu & kashmir',
   'jharkhand',
   'karnataka',
   'kerala',
@@ -40,8 +40,8 @@ const DEFAULT_STATES = [
   'meghalaya',
   'mizoram',
   'nagaland',
-  'odisha',
-  'puducherry',
+  'orissa',
+  'pondicherry',
   'punjab',
   'rajasthan',
   'sikkim',
@@ -59,10 +59,10 @@ function isRetryableStatus(status) {
   return status === 429 || (status >= 500 && status <= 599);
 }
 
-async function fetchWithRetry(url, { fetchImpl = fetch, sleep = defaultSleep, waits = RETRY_WAITS_MS, maxAttempts = MAX_ATTEMPTS } = {}) {
+async function fetchWithRetry(url, { fetchImpl = fetch, sleep = defaultSleep, waits = RETRY_WAITS_MS, maxAttempts = MAX_ATTEMPTS, headers = {} } = {}) {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      const res = await fetchImpl(url, { signal: AbortSignal.timeout(30000) });
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(30000), headers });
       if (res.ok) {
         return await res.json();
       }
@@ -81,9 +81,39 @@ async function fetchWithRetry(url, { fetchImpl = fetch, sleep = defaultSleep, wa
   }
 }
 
-async function discoverStates(apiKey, retryOpts) {
-  const probeUrl = `${BASE_URL}?api-key=${encodeURIComponent(apiKey)}&format=json&limit=1&offset=0`;
-  const payload = await fetchWithRetry(probeUrl, retryOpts);
+function buildUpstreamRequest({ apiKey, relayUrl = '', relaySecret = '', state = null, limit = PAGE_LIMIT, offset = 0 }) {
+  const cleanRelay = String(relayUrl || '').trim();
+  if (cleanRelay) {
+    const cleanSecret = String(relaySecret || '').trim();
+    if (!cleanSecret) {
+      throw new Error('INGEST_RELAY_SECRET is required when DATA_GOV_RELAY_URL is set');
+    }
+    const url = new URL(cleanRelay);
+    url.searchParams.set('resource', RESOURCE_ID);
+    url.searchParams.set('offset', String(offset));
+    url.searchParams.set('limit', String(limit));
+    if (state) url.searchParams.set('state', state);
+    return {
+      url: url.href,
+      headers: {
+        authorization: `Bearer ${cleanSecret}`,
+        'x-data-gov-api-key': apiKey,
+      },
+    };
+  }
+
+  const url = new URL(BASE_URL);
+  url.searchParams.set('api-key', apiKey);
+  url.searchParams.set('format', 'json');
+  url.searchParams.set('limit', String(limit));
+  url.searchParams.set('offset', String(offset));
+  if (state) url.searchParams.set('filters[CompanyStateCode]', state);
+  return { url: url.href, headers: {} };
+}
+
+async function discoverStates(apiKey, retryOpts, { relayUrl = '', relaySecret = '' } = {}) {
+  const req = buildUpstreamRequest({ apiKey, relayUrl, relaySecret, limit: 1, offset: 0 });
+  const payload = await fetchWithRetry(req.url, { ...retryOpts, headers: req.headers });
   const exposed = Array.isArray(payload?.field_exposed) ? payload.field_exposed : [];
   const stateField = exposed.find((f) => f?.id === 'CompanyStateCode' || f?.name === 'CompanyStateCode');
   if (Array.isArray(stateField?.options) && stateField.options.length > 0) {
@@ -156,29 +186,29 @@ function recordArgs(r) {
 }
 
 async function upsertBatch(client, batch, { writeBudget, currentWritten }) {
-  const tx = await client.transaction('write');
-  let batchWritten = 0;
-  try {
-    for (const raw of batch) {
-      const r = normalizeRecord(raw);
-      if (!r.cin || !r.company_name) continue;
-      const res = await tx.execute({ sql: UPSERT_SQL, args: recordArgs(r) });
-      batchWritten += Number(res.rowsAffected || 0);
-      if (currentWritten + batchWritten > writeBudget) {
-        throw new Error(`Write budget exceeded (${currentWritten + batchWritten} > ${writeBudget}); stopping before Turso limit`);
-      }
-    }
-    await tx.commit();
-    return batchWritten;
-  } catch (err) {
-    await tx.rollback();
-    throw err;
+  const statements = [];
+  for (const raw of batch) {
+    const r = normalizeRecord(raw);
+    if (!r.cin || !r.company_name) continue;
+    statements.push({ sql: UPSERT_SQL, args: recordArgs(r) });
   }
+  if (statements.length === 0) return 0;
+  if (currentWritten >= writeBudget) {
+    throw new Error(`Write budget exceeded (${currentWritten} >= ${writeBudget}); stopping before Turso limit`);
+  }
+  const results = await client.batch(statements, 'write');
+  const batchWritten = results.reduce((sum, res) => sum + Number(res?.rowsAffected || 0), 0);
+  if (currentWritten + batchWritten > writeBudget) {
+    throw new Error(`Write budget exceeded (${currentWritten + batchWritten} > ${writeBudget}); stopping before Turso limit`);
+  }
+  return batchWritten;
 }
 
 async function runIngest({
   db,
   apiKey = (process.env.DATA_GOV_API_KEY || '').trim(),
+  relayUrl = (process.env.DATA_GOV_RELAY_URL || '').trim(),
+  relaySecret = (process.env.INGEST_RELAY_SECRET || '').trim(),
   fixturePath = null,
   limitStates = null,
   states = null,
@@ -223,7 +253,7 @@ async function runIngest({
         throw new Error('DATA_GOV_API_KEY is required when not running with --fixture');
       }
       const retryOpts = { fetchImpl, sleep, waits, maxAttempts };
-      let stateList = states || (await discoverStates(apiKey, retryOpts));
+      let stateList = states || (await discoverStates(apiKey, retryOpts, { relayUrl, relaySecret }));
       if (limitStates && limitStates > 0) {
         stateList = stateList.slice(0, limitStates);
       }
@@ -231,8 +261,8 @@ async function runIngest({
       for (const state of stateList) {
         let offset = 0;
         while (true) {
-          const url = `${BASE_URL}?api-key=${encodeURIComponent(apiKey)}&format=json&limit=${PAGE_LIMIT}&offset=${offset}&filters[CompanyStateCode]=${encodeURIComponent(state)}`;
-          const payload = await fetchWithRetry(url, retryOpts);
+          const req = buildUpstreamRequest({ apiKey, relayUrl, relaySecret, state, limit: PAGE_LIMIT, offset });
+          const payload = await fetchWithRetry(req.url, { ...retryOpts, headers: req.headers });
           if (payload?.updated_date && !sourceUpdatedDate) {
             sourceUpdatedDate = String(payload.updated_date);
           }
@@ -296,4 +326,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { runIngest, fetchWithRetry, DEFAULT_STATES, MAX_WRITE_BUDGET };
+module.exports = { runIngest, fetchWithRetry, DEFAULT_STATES, MAX_WRITE_BUDGET, upsertBatch };

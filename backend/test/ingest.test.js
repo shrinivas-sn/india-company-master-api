@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { createDbClient } = require('../src/db');
-const { runIngest, fetchWithRetry } = require('../scripts/ingest');
+const { runIngest, fetchWithRetry, DEFAULT_STATES, upsertBatch } = require('../scripts/ingest');
 
 const FIXTURE_PATH = path.join(__dirname, 'fixtures', 'companies.json');
 
@@ -126,4 +126,112 @@ test('second run with identical fixture writes zero rows', async () => {
   } finally {
     cleanup();
   }
+});
+
+test('DEFAULT_STATES uses exact data.gov.in codes for all 37 states and UTs', () => {
+  for (const code of ['chattisgarh', 'dadra & nagar haveli', 'jammu & kashmir', 'orissa', 'pondicherry']) {
+    assert.ok(DEFAULT_STATES.includes(code), `missing ${code}`);
+  }
+  assert.equal(DEFAULT_STATES.length, 37);
+});
+
+test('upsertBatch writes via single client.batch call', async () => {
+  const calls = [];
+  const fakeClient = {
+    async batch(statements, mode) {
+      calls.push({ count: statements.length, mode });
+      return statements.map(() => ({ rowsAffected: 1 }));
+    },
+    async transaction() {
+      throw new Error('should not use sequential client.transaction loop');
+    },
+  };
+  const rows = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8')).slice(0, 3);
+  const written = await upsertBatch(fakeClient, rows, { writeBudget: 100, currentWritten: 0 });
+  assert.equal(written, 3);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].mode, 'write');
+  assert.equal(calls[0].count, 3);
+});
+
+test('runIngest routes requests via relayUrl with bearer secret and x-data-gov-api-key header', async () => {
+  const { client, cleanup } = tempDb();
+  const seen = [];
+  try {
+    const fetchImpl = async (url, opts) => {
+      seen.push({ url: String(url), headers: opts?.headers || {} });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          total: 1,
+          updated_date: '2026-10-13',
+          records: [JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8'))[0]],
+        }),
+      };
+    };
+
+    await runIngest({
+      db: client,
+      apiKey: 'KEY_123',
+      relayUrl: 'https://india-company-master-api.vercel.app/api/data-gov',
+      relaySecret: 'RELAY_SEC',
+      states: ['karnataka'],
+      fetchImpl,
+      sleep: async () => {},
+      paceMs: 0,
+    });
+
+    assert.equal(seen.length, 1);
+    const u = new URL(seen[0].url);
+    assert.equal(u.origin + u.pathname, 'https://india-company-master-api.vercel.app/api/data-gov');
+    assert.equal(u.searchParams.get('state'), 'karnataka');
+    assert.equal(u.searchParams.has('api-key'), false);
+    assert.equal(seen[0].headers.authorization, 'Bearer RELAY_SEC');
+    assert.equal(seen[0].headers['x-data-gov-api-key'], 'KEY_123');
+  } finally {
+    cleanup();
+  }
+});
+
+test('data-gov relay validates auth, headers, resource, pagination, and sets redirect error', async () => {
+  const { createRelay } = require('../../api/data-gov');
+  const seen = [];
+  const handler = createRelay({
+    getSecret: () => 'TOP_SECRET',
+    fetchFn: async (url, opts) => {
+      seen.push({ url, opts });
+      return { ok: true, status: 200, json: async () => ({ total: 1, records: [{ CIN: 'L123' }] }) };
+    },
+  });
+
+  const makeRes = () => {
+    const out = { statusCode: 200, headers: {}, body: null };
+    return {
+      statusCode: () => out.statusCode,
+      body: () => out.body,
+      setHeader(k, v) { out.headers[k] = v; },
+      status(code) { out.statusCode = code; return this; },
+      json(obj) { out.body = obj; return obj; },
+    };
+  };
+
+  const r1 = makeRes();
+  await handler({ method: 'POST', headers: {}, query: {} }, r1);
+  assert.equal(r1.statusCode(), 405);
+
+  const r2 = makeRes();
+  await handler({ method: 'GET', headers: { authorization: 'Bearer WRONG' }, query: {} }, r2);
+  assert.equal(r2.statusCode(), 401);
+
+  const r3 = makeRes();
+  await handler({
+    method: 'GET',
+    headers: { authorization: 'Bearer TOP_SECRET', 'x-data-gov-api-key': 'DG_KEY' },
+    query: { resource: '4dbe5667-7b6b-41d7-82af-211562424d9a', offset: '0', limit: '100', state: 'karnataka' },
+  }, r3);
+  assert.equal(r3.statusCode(), 200);
+  assert.equal(seen[0].opts.redirect, 'error');
+  assert.match(seen[0].url, /api-key=DG_KEY/);
+  assert.match(seen[0].url, /filters%5BCompanyStateCode%5D=karnataka/);
 });
