@@ -41,3 +41,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow disable backfill.yml --repo "$GITHUB_REPOSITORY"
+      # GitHub starts scheduled runs late or not at all, so each run queues the next one.
+      # A run that loaded nothing fails above and does not chain.
+      - name: Start the next run
+        if: steps.load.outputs.complete != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run backfill.yml --repo "$GITHUB_REPOSITORY"
