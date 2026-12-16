@@ -187,3 +187,9 @@ test('meta carries attribution', async () => {
   assert.match(body.data.attribution, /Ministry of Corporate Affairs via data\.gov\.in/);
   assert.match(body.data.licence, /GODL|Government Open Data License/i);
 });
+
+test('an LLPIN is accepted, and looked up like a CIN', async () => {
+  const res = await fetch(`${baseUrl}/v1/company/acq-3882`);
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error.code, 'NOT_FOUND');
+});

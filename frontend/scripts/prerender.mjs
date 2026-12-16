@@ -104,7 +104,7 @@ async function main() {
   const template = readFileSync(join(DIST, 'index.html'), 'utf8');
   const { render } = await import(pathToFileURL(join(SSR_DIR, 'entry-server.js')).href);
 
-  const routes = ['/', '/docs', '/playground', '/guides', '/status', '/about', ...GUIDES.map((g) => `/guides/${g.id}`)];
+  const routes = ['/', '/docs', '/playground', '/cin-decoder', '/guides', '/status', '/about', ...GUIDES.map((g) => `/guides/${g.id}`)];
 
   for (const route of routes) {
     const meta = metaForPath(route);

@@ -20,6 +20,7 @@
     { "source": "/docs", "destination": "/docs/index.html" },
     { "source": "/playground", "destination": "/playground/index.html" },
     { "source": "/status", "destination": "/status/index.html" },
+    { "source": "/cin-decoder", "destination": "/cin-decoder/index.html" },
     { "source": "/about", "destination": "/about/index.html" },
     { "source": "/guides", "destination": "/guides/index.html" },
     { "source": "/guides/:slug", "destination": "/guides/:slug/index.html" }

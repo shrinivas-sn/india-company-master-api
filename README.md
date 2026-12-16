@@ -21,7 +21,7 @@ Director names, Director Identification Numbers (DINs), and email addresses from
 
 | Method & Path | Description | Limits & Validation |
 |---|---|---|
-| `GET /v1/company/{cin}` | Exact company lookup by 21-char CIN | Must match `^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$` (400 if malformed, 404 if absent) |
+| `GET /v1/company/{cin}` | Exact lookup by 21-char CIN or LLPIN (`ACQ-3882`) | Must match the CIN pattern `^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$` or `^[A-Z]{3}-[0-9]{4}$` (400 if malformed, 404 if absent) |
 | `GET /v1/search?name={prefix}` | Case-insensitive company name prefix search | `name` ≥ 3 characters; `limit` default 20, max 50; cursor pagination via `cursor` |
 | `GET /v1/companies?state={state}` | Cursor-paged company list for one lower-case state | `state` required and validated against `state_counts`; `limit` default 20, max 50; no other filters in v1 |
 | `GET /v1/stats/state` | Precomputed company counts per state | Reads only `state_counts` |

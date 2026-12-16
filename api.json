@@ -35,6 +35,7 @@
     { "path": "/docs", "base": "portal", "kind": "page" },
     { "path": "/playground", "base": "portal", "kind": "page" },
     { "path": "/guides", "base": "portal", "kind": "page" },
+    { "path": "/cin-decoder", "base": "portal", "kind": "page" },
     { "path": "/status", "base": "portal", "kind": "page" },
     { "path": "/about", "base": "portal", "kind": "page" },
     { "path": "/v1/company/U27900GJ2025PTC166696", "base": "api", "kind": "api" },

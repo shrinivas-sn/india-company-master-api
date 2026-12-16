@@ -54,7 +54,7 @@ export default function PlaygroundPage() {
 
           {mode === 'cin' ? (
             <div className="field-group">
-              <label htmlFor="cin-input">21-char CIN</label>
+              <label htmlFor="cin-input">CIN or LLPIN</label>
               <input id="cin-input" value={cin} onChange={(e) => setCin(e.target.value)} />
             </div>
           ) : null}

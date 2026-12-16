@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const { createDbClient, normalizeNameKey, prefixBounds, rowToCompany } = require('./db');
 
 const CIN_RE = /^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/;
+const LLPIN_RE = /^[A-Z]{3}-[0-9]{4}$/;
 const ATTRIBUTION = 'Data: Ministry of Corporate Affairs via data.gov.in, Government Open Data License - India';
 const LICENCE = 'Government Open Data License - India (GODL)';
 const DEFAULT_LIMIT = 20;
@@ -174,12 +175,12 @@ function createApp(options = {}) {
   v1.get('/company/:cin', async (req, res, next) => {
     try {
       const cin = String(req.params.cin || '').trim().toUpperCase();
-      if (!CIN_RE.test(cin)) {
+      if (!CIN_RE.test(cin) && !LLPIN_RE.test(cin)) {
         return sendError(
           res,
           400,
           'INVALID_CIN',
-          'CIN must be a valid 21-character identifier matching ^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$.'
+          'Use a 21-character CIN (^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$) or an LLPIN (^[A-Z]{3}-[0-9]{4}$).'
         );
       }
       const result = await db.execute({

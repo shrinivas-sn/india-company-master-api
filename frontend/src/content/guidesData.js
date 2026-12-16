@@ -6,7 +6,7 @@ export const GUIDES = [
     readTime: '4 min read',
     category: 'Lookup & Validation',
     date: '2026-12-16',
-    keywords: ['mca cin lookup api', 'cin validation regex', 'indian company master api'],
+    keywords: ['mca cin lookup api', 'cin validation regex', 'indian company master api', 'company cin number search', 'cin verification api'],
     sections: [
       {
         heading: 'CIN Structure Checked by the API',
@@ -19,6 +19,25 @@ export const GUIDES = [
       {
         heading: 'Privacy & Scope Boundaries',
         content: 'Responses include public corporate fields such as company name, ROC, capital, registration date, address, and industrial classification. Director names, DINs, and email addresses are not stored or served.',
+      },
+    ],
+  },
+  {
+    id: 'llpin-lookup',
+    title: 'LLPIN Lookup: Find an Indian LLP by Number',
+    summary: 'Look up an Indian Limited Liability Partnership by LLPIN, such as ACQ-3882, with GET /v1/company/{llpin} and no API key.',
+    readTime: '2 min read',
+    category: 'Lookup & Validation',
+    date: '2026-12-16',
+    keywords: ['llpin lookup', 'llp search by llpin', 'llpin number format', 'llp master data api'],
+    sections: [
+      {
+        heading: 'LLPIN Format',
+        content: 'An LLPIN is three letters, a hyphen and four digits, for example ACQ-3882. The same endpoint that takes a CIN takes an LLPIN. A valid LLPIN that is not in the dataset returns HTTP 404.',
+      },
+      {
+        heading: 'Sample Request',
+        code: 'curl -s "https://india-company-master-api.vercel.app/v1/company/ACQ-3882"',
       },
     ],
   },

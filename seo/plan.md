@@ -12,6 +12,8 @@
 | `/docs` | API Reference — `/v1/company/{cin}`, `/v1/search`, `/v1/companies`, `/v1/stats/state`, `/meta` |
 | `/playground` | Interactive browser query builder for CIN, prefix search, state list, and state stats |
 | `/guides` | Technical guides index |
+| `/cin-decoder` | CIN decoder, CIN number format, LLPIN format check |
+| `/guides/llpin-lookup` | LLPIN lookup, LLP search by number |
 | `/guides/cin-lookup-and-format-validation` | CIN 21-character regex validation & lookup |
 | `/guides/name-prefix-search-and-cursor-paging` | Indexed name prefix search & keyset cursor pagination |
 | `/guides/data-freshness-godl-and-state-counts` | Precomputed state counts, GODL-India attribution, upstream lag |

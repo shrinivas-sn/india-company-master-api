@@ -2,16 +2,16 @@ export const API_ENDPOINTS = [
   {
     method: 'GET',
     path: '/v1/company/:cin',
-    summary: 'Look up one registered Indian company by its 21-character Corporate Identification Number (CIN).',
-    query: 'Path param: cin (matches ^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$)',
+    summary: 'Look up one registered Indian company by its 21-character CIN, or one LLP by its LLPIN (such as ACQ-3882).',
+    query: 'Path param: cin (21-character CIN, or LLPIN such as ACQ-3882)',
     example: '/v1/company/U27900GJ2025PTC166696',
     parameters: [
       {
         name: 'cin',
         in: 'path',
         required: true,
-        schema: { type: 'string', pattern: '^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$' },
-        description: '21-character MCA Corporate Identification Number',
+        schema: { type: 'string', pattern: '^([LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}|[A-Z]{3}-[0-9]{4})$' },
+        description: '21-character CIN, or LLPIN',
       },
     ],
   },

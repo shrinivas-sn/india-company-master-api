@@ -7,6 +7,7 @@ export const NAV_LINKS = [
   { to: '/', label: 'Overview' },
   { to: '/docs', label: 'API Docs' },
   { to: '/playground', label: 'Playground' },
+  { to: '/cin-decoder', label: 'CIN Decoder' },
   { to: '/guides', label: 'Guides' },
   { to: '/status', label: 'Status' },
 ];

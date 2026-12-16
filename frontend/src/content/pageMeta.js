@@ -13,6 +13,10 @@ const PAGE_META = {
     title: 'Interactive Playground — India MCA Company Lookup API',
     description: 'Test live CIN lookups, company name prefix queries, and state-level company counts in your browser with copyable cURL examples.',
   },
+  '/cin-decoder': {
+    title: 'CIN Decoder & LLPIN Format Check — India MCA',
+    description: 'Decode an Indian company CIN into listing status, industry code, state, year and registration number, or check an LLPIN format.',
+  },
   '/guides': {
     title: 'Developer Guides — India MCA Company Master Lookup API',
     description: 'Guides for CIN validation, indexed company name prefix search, cursor pagination, and GODL-India attribution.',
