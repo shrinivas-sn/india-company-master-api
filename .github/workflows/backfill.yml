@@ -35,7 +35,7 @@ jobs:
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           DATA_GOV_RELAY_URL: ${{ vars.DATA_GOV_RELAY_URL || 'https://india-company-master-api.vercel.app/api/data-gov' }}
           INGEST_RELAY_SECRET: ${{ secrets.INGEST_RELAY_SECRET }}
-        run: node backend/scripts/ingest.js --run-id backfill --max-minutes 330
+        run: node backend/scripts/ingest.js --run-id backfill --max-minutes 330 --retry-later
       - name: Disable this workflow when complete
         if: steps.load.outputs.complete == 'true'
         env:

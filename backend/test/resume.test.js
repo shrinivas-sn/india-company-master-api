@@ -90,3 +90,12 @@ test('shards cover every state exactly once', () => {
   const all = [0, 1, 2, 3].flatMap((i) => shardStates(i, 4));
   assert.deepEqual([...all].sort(), [...DEFAULT_STATES].sort());
 });
+
+test('a failure after some pages loaded is marked as progressed; with none it is not', async () => {
+  const db = tempDb();
+  const some = upstream({ goa: 1, sikkim: 1 }, [], (s) => s === 'sikkim');
+  await assert.rejects(() => runIngest(opts(db, { fetchImpl: some })), (e) => e.progressed === true);
+  const none = upstream({ goa: 1, sikkim: 1 }, [], () => true);
+  await assert.rejects(() => runIngest(opts(db, { fetchImpl: none })), (e) => e.progressed === false);
+  db.close();
+});

@@ -291,6 +291,7 @@ async function runIngest({
       const outOfTime = () => deadlineMs !== null && Date.now() - startedAt > deadlineMs;
       const failures = [];
       let complete = true;
+      let pages = 0;
 
       const loadState = async (state) => {
         let offset = Number(progress.get(state)?.next_offset || 0);
@@ -310,6 +311,7 @@ async function runIngest({
             rowsWritten += await upsertBatch(client, batch, { writeBudget, currentWritten: rowsWritten });
           }
           offset += records.length;
+          pages += 1;
           const done = records.length === 0 || (total > 0 ? offset >= total : records.length < PAGE_LIMIT);
           if (done) {
             await client.execute({
@@ -344,7 +346,11 @@ async function runIngest({
         if (paceMs > 0) await sleep(paceMs);
       }
 
-      if (failures.length > 0) throw new Error(`${failures.length} state(s) failed; ${failures.join('; ')}`);
+      if (failures.length > 0) {
+        const err = new Error(`${failures.length} state(s) failed; ${failures.join('; ')}`);
+        err.progressed = pages > 0;
+        throw err;
+      }
       if (!complete || !finalize) return { complete, rowsWritten };
 
       const dates = await client.execute({
@@ -389,6 +395,8 @@ function parseCliArgs(argv) {
       const [index, count] = argv[++i].split('/').map(Number);
       args.states = shardStates(index, count);
       args.finalize = false;
+    } else if (argv[i] === '--retry-later') {
+      args.retryLater = true;
     } else if (argv[i] === '--finalize') {
       // Every state should already be done; this only writes counts and meta.
       args.states = DEFAULT_STATES;
@@ -408,6 +416,10 @@ if (require.main === module) {
       }
     })
     .catch((err) => {
+      if (cli.retryLater && err.progressed) {
+        console.log(`::warning::Loaded part of the data; the next scheduled run continues. ${err.message}`);
+        return;
+      }
       console.error(err.message || err);
       process.exit(1);
     });
