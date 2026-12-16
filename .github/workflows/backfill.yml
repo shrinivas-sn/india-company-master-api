@@ -35,7 +35,7 @@ jobs:
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           DATA_GOV_RELAY_URL: ${{ vars.DATA_GOV_RELAY_URL || 'https://india-company-master-api.vercel.app/api/data-gov' }}
           INGEST_RELAY_SECRET: ${{ secrets.INGEST_RELAY_SECRET }}
-        run: node backend/scripts/ingest.js --run-id backfill --max-minutes 330 --retry-later
+        run: node backend/scripts/ingest.js --run-id backfill --max-minutes 300 --retry-later
       - name: Disable this workflow when complete
         if: steps.load.outputs.complete == 'true'
         env:
@@ -48,3 +48,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run backfill.yml --repo "$GITHUB_REPOSITORY"
+      # data.gov.in can be down for hours: wait, then try again instead of relying on the schedule.
+      - name: Retry after a failed run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 1800
+          gh workflow run backfill.yml --repo "$GITHUB_REPOSITORY"
