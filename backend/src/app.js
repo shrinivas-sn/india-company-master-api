@@ -17,7 +17,7 @@ const MAX_CURSOR_LENGTH = 600;
 const SCAN_WINDOW = 5000; // rows one state page may read while there is no state index
 const DB_TIMEOUT_MS = 8000;
 // Per IP, counted per server instance. Responses served by the CDN never reach the count.
-const RATE_LIMIT = 600;
+const RATE_LIMIT = 100;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const RATE_TIPS = [
   'Wait retry_after_seconds, then continue from the same cursor; nothing is lost.',

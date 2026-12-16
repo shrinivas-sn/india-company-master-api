@@ -30,7 +30,7 @@ Director names, Director Identification Numbers (DINs), and email addresses from
 
 ## Rate limits and retries
 
-No API key or signup required. Each IP can make **600 requests per 15 minutes**; answers served from the CDN cache do not count.
+No API key or signup required. Each IP can make **100 requests per 15 minutes**; answers served from the CDN cache do not count.
 
 - Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (cached ones may show old values).
 - Over the limit: HTTP 429, `error.code` `RATE_LIMITED`, `error.retry_after_seconds` and `Retry-After`. Wait, then continue from the same cursor.

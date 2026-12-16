@@ -77,7 +77,7 @@ export function buildOpenApiSpec(siteUrl) {
           },
           ...(hasParams ? { 400: { description: 'Validation error' } } : {}),
           ...(hasCin ? { 404: { description: 'Company not found' } } : {}),
-          ...(isV1 ? { 429: { description: 'Rate limit exceeded (600 requests / 15 min / IP); see Retry-After' } } : {}),
+          ...(isV1 ? { 429: { description: 'Rate limit exceeded (100 requests / 15 min / IP); see Retry-After' } } : {}),
         },
       },
     };
