@@ -30,7 +30,7 @@ export const API_ENDPOINTS = [
   {
     method: 'GET',
     path: '/v1/companies',
-    summary: 'Cursor-paginated list of companies registered in a given lower-case state code.',
+    summary: 'Cursor-paginated list of companies in one state. A page can hold fewer than limit rows, or none; keep following meta.next_cursor until it is null.',
     query: 'state (required, lower-case), limit (1-50, default 20), cursor (optional)',
     example: '/v1/companies?state=gujarat&limit=20',
     parameters: [

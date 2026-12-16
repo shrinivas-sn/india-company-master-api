@@ -11,16 +11,73 @@ function createDbClient({ url, authToken } = {}) {
   });
 }
 
+// The exact CompanyStateCode spellings data.gov.in uses.
+const DEFAULT_STATES = [
+  'andaman and nicobar islands',
+  'andhra pradesh',
+  'arunachal pradesh',
+  'assam',
+  'bihar',
+  'chandigarh',
+  'chattisgarh',
+  'dadra & nagar haveli',
+  'daman and diu',
+  'delhi',
+  'goa',
+  'gujarat',
+  'haryana',
+  'himachal pradesh',
+  'jammu & kashmir',
+  'jharkhand',
+  'karnataka',
+  'kerala',
+  'ladakh',
+  'lakshadweep',
+  'madhya pradesh',
+  'maharashtra',
+  'manipur',
+  'meghalaya',
+  'mizoram',
+  'nagaland',
+  'orissa',
+  'pondicherry',
+  'punjab',
+  'rajasthan',
+  'sikkim',
+  'tamil nadu',
+  'telangana',
+  'tripura',
+  'uttar pradesh',
+  'uttarakhand',
+  'west bengal',
+];
+
+const STATE_ALIASES = {
+  odisha: 'orissa',
+  puducherry: 'pondicherry',
+  chhattisgarh: 'chattisgarh',
+  'andaman & nicobar islands': 'andaman and nicobar islands',
+  'jammu and kashmir': 'jammu & kashmir',
+  'dadra and nagar haveli': 'dadra & nagar haveli',
+};
+
 function normalizeNameKey(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
 function prefixBounds(prefix) {
   const lo = normalizeNameKey(prefix);
-  if (!lo) return ['', '\uffff'];
-  const last = lo.charCodeAt(lo.length - 1);
-  const hi = lo.slice(0, -1) + String.fromCharCode(last + 1);
-  return [lo, hi];
+  if (!lo) return ['', '\u{10FFFF}'];
+  // Whole code points: half an emoji is not a valid upper bound.
+  const chars = Array.from(lo);
+  let next = chars.pop().codePointAt(0) + 1;
+  if (next >= 0xd800 && next <= 0xdfff) next = 0xe000;
+  return [lo, chars.join('') + String.fromCodePoint(Math.min(next, 0x10ffff))];
+}
+
+// Not part of initSchema: building it writes one row per company.
+async function createStateIndex(client) {
+  await client.execute('CREATE INDEX IF NOT EXISTS idx_companies_state ON companies(company_state_code, cin)');
 }
 
 const SCHEMA_STATEMENTS = [
@@ -117,6 +174,9 @@ function rowToCompany(row) {
 module.exports = {
   createDbClient,
   initSchema,
+  createStateIndex,
+  DEFAULT_STATES,
+  STATE_ALIASES,
   normalizeNameKey,
   prefixBounds,
   normalizeRecord,

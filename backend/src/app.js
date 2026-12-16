@@ -3,7 +3,8 @@
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
-const { createDbClient, normalizeNameKey, prefixBounds, rowToCompany } = require('./db');
+const { createDbClient, normalizeNameKey, prefixBounds, rowToCompany, DEFAULT_STATES, STATE_ALIASES } = require('./db');
+const { createCache } = require('./cache');
 
 const CIN_RE = /^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/;
 const LLPIN_RE = /^[A-Z]{3}-[0-9]{4}$/;
@@ -11,6 +12,14 @@ const ATTRIBUTION = 'Data: Ministry of Corporate Affairs via data.gov.in, Govern
 const LICENCE = 'Government Open Data License - India (GODL)';
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
+const MAX_NAME_LENGTH = 200;
+const MAX_CURSOR_LENGTH = 600;
+const SCAN_WINDOW = 5000; // rows one state page may read while there is no state index
+const DB_TIMEOUT_MS = 8000;
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 const COMPANY_COLUMNS = [
   'cin',
@@ -32,7 +41,15 @@ const COMPANY_COLUMNS = [
   'company_industrial_classification',
 ].join(', ');
 
+// Browsers keep a response for 5 minutes; Vercel's CDN keeps it for cdnSeconds, serves it
+// while refreshing, and keeps serving it if the database is down.
+function cacheable(res, cdnSeconds) {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.set('Vercel-CDN-Cache-Control', `public, s-maxage=${cdnSeconds}, stale-while-revalidate=${DAY}, stale-if-error=${7 * DAY}`);
+}
+
 function sendError(res, status, code, message) {
+  res.set('Cache-Control', 'no-store');
   return res.status(status).json({
     success: false,
     error: { code, message },
@@ -55,7 +72,7 @@ function encodeCursor(obj) {
 
 function decodeCursor(raw, expectedKeys) {
   if (!raw) return null;
-  if (typeof raw !== 'string') throw new Error('Invalid cursor');
+  if (typeof raw !== 'string' || raw.length > MAX_CURSOR_LENGTH) throw new Error('Invalid cursor');
   const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
   if (!parsed || typeof parsed !== 'object') throw new Error('Invalid cursor');
   for (const key of expectedKeys) {
@@ -76,6 +93,7 @@ function createApp(options = {}) {
       origin: '*',
       methods: ['GET', 'HEAD', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Accept'],
+      maxAge: DAY,
     })
   );
 
@@ -86,6 +104,10 @@ function createApp(options = {}) {
         max: options.rateLimitMax || 100,
         standardHeaders: true,
         legacyHeaders: false,
+        handler: (req, res, next, opts) => {
+          res.set('Cache-Control', 'no-store');
+          res.status(opts.statusCode).json(opts.message);
+        },
         message: {
           success: false,
           error: {
@@ -97,22 +119,65 @@ function createApp(options = {}) {
     );
   }
 
-  async function readMeta() {
-    const res = await db.execute('SELECT key, value FROM meta');
-    const map = Object.fromEntries(res.rows.map((r) => [r.key, r.value]));
-    return {
-      source_updated_date: map.source_updated_date || null,
-      row_count: map.row_count !== undefined ? Number(map.row_count) : null,
-      ingested_at: map.ingested_at || null,
-      attribution: ATTRIBUTION,
-      licence: LICENCE,
-    };
+  const cached = createCache();
+  const scanWindow = options.scanWindow || SCAN_WINDOW;
+
+  // One timeout, one retry for a dropped connection, and a 503 when the database cannot answer.
+  async function query(sql, args = []) {
+    for (let attempt = 1; ; attempt += 1) {
+      let timer;
+      try {
+        return await Promise.race([
+          db.execute({ sql, args }),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('database timeout')), DB_TIMEOUT_MS);
+          }),
+        ]);
+      } catch (err) {
+        const dropped = /fetch failed|ECONNRESET|socket|network/i.test(`${err.message} ${err.cause?.code || ''}`);
+        if (attempt === 1 && dropped) continue;
+        console.error(err);
+        const unavailable = new Error('The database is not available. Try again shortly.');
+        unavailable.status = 503;
+        throw unavailable;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
   }
+
+  const readMeta = () =>
+    cached('meta', 5 * MINUTE * 1000, async () => {
+      const res = await query('SELECT key, value FROM meta');
+      const map = Object.fromEntries(res.rows.map((r) => [r.key, r.value]));
+      return {
+        source_updated_date: map.source_updated_date || null,
+        row_count: map.row_count !== undefined ? Number(map.row_count) : null,
+        ingested_at: map.ingested_at || null,
+        attribution: ATTRIBUTION,
+        licence: LICENCE,
+      };
+    });
+
+  const readStats = () =>
+    cached('stats', 5 * MINUTE * 1000, async () => {
+      const res = await query('SELECT state, total FROM state_counts ORDER BY state');
+      return res.rows.map((r) => ({ state: r.state, total: Number(r.total) }));
+    });
+
+  const hasStateIndex = () =>
+    cached('state-index', 10 * MINUTE * 1000, async () => {
+      const res = await query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_companies_state'");
+      return res.rows.length > 0;
+    });
+
+  // While the first load is still running, a record can appear at any time.
+  const dataTtl = async (full) => ((await readMeta()).row_count === null ? 5 * MINUTE : full);
 
   const handleMeta = async (req, res, next) => {
     try {
       const meta = await readMeta();
-      res.set('Cache-Control', 'public, max-age=3600');
+      cacheable(res, await dataTtl(HOUR));
       return res.status(200).json({
         success: true,
         data: meta,
@@ -183,17 +248,21 @@ function createApp(options = {}) {
           'Use a 21-character CIN (^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$) or an LLPIN (^[A-Z]{3}-[0-9]{4}$).'
         );
       }
-      const result = await db.execute({
-        sql: `SELECT ${COMPANY_COLUMNS} FROM companies WHERE cin = ?`,
-        args: [cin],
+      const company = await cached(`company:${cin}`, 5 * MINUTE * 1000, async () => {
+        const result = await query(`SELECT ${COMPANY_COLUMNS} FROM companies WHERE cin = ?`, [cin]);
+        return rowToCompany(result.rows[0]);
       });
-      if (result.rows.length === 0) {
-        return sendError(res, 404, 'NOT_FOUND', `Company with CIN "${cin}" was not found.`);
+      if (!company) {
+        cacheable(res, await dataTtl(HOUR));
+        return res.status(404).json({
+          success: false,
+          error: { code: 'NOT_FOUND', message: `Company with CIN "${cin}" was not found.` },
+        });
       }
-      res.set('Cache-Control', 'public, max-age=3600');
+      cacheable(res, await dataTtl(DAY));
       return res.status(200).json({
         success: true,
-        data: rowToCompany(result.rows[0]),
+        data: company,
         meta: { count: 1 },
       });
     } catch (err) {
@@ -204,6 +273,9 @@ function createApp(options = {}) {
   v1.get('/search', async (req, res, next) => {
     try {
       const prefix = normalizeNameKey(req.query.name || '');
+      if (prefix.length > MAX_NAME_LENGTH) {
+        return sendError(res, 400, 'INVALID_PARAM', `Query parameter "name" must be at most ${MAX_NAME_LENGTH} characters.`);
+      }
       if (prefix.length < 3) {
         return sendError(res, 400, 'INVALID_PARAM', 'Query parameter "name" must be at least 3 characters.');
       }
@@ -223,28 +295,27 @@ function createApp(options = {}) {
       }
 
       const [lo, hi] = prefixBounds(prefix);
-      let sql;
-      let args;
-      if (cursor) {
-        sql = `SELECT ${COMPANY_COLUMNS} FROM companies
-               WHERE name_key >= ? AND name_key < ?
-                 AND (name_key > ? OR (name_key = ? AND cin > ?))
-               ORDER BY name_key, cin LIMIT ?`;
-        args = [lo, hi, cursor.name_key, cursor.name_key, cursor.cin, limit + 1];
-      } else {
-        sql = `SELECT ${COMPANY_COLUMNS} FROM companies
-               WHERE name_key >= ? AND name_key < ?
-               ORDER BY name_key, cin LIMIT ?`;
-        args = [lo, hi, limit + 1];
-      }
-
-      const result = await db.execute({ sql, args });
-      const hasMore = result.rows.length > limit;
-      const slice = hasMore ? result.rows.slice(0, limit) : result.rows;
+      const key = `search:${JSON.stringify([prefix, limit, cursor?.name_key, cursor?.cin])}`;
+      const rows = await cached(key, 5 * MINUTE * 1000, async () => {
+        // A later page starts the index range at the cursor, so earlier pages are not re-read.
+        const result = cursor
+          ? await query(
+              `SELECT ${COMPANY_COLUMNS} FROM companies
+               WHERE name_key >= ? AND name_key < ? AND (name_key, cin) > (?, ?)
+               ORDER BY name_key, cin LIMIT ?`,
+              [cursor.name_key > lo ? cursor.name_key : lo, hi, cursor.name_key, cursor.cin, limit + 1]
+            )
+          : await query(
+              `SELECT ${COMPANY_COLUMNS} FROM companies WHERE name_key >= ? AND name_key < ? ORDER BY name_key, cin LIMIT ?`,
+              [lo, hi, limit + 1]
+            );
+        return result.rows;
+      });
+      const slice = rows.slice(0, limit);
       const last = slice[slice.length - 1];
-      const nextCursor = hasMore && last ? encodeCursor({ name_key: last.name_key, cin: last.cin }) : null;
+      const nextCursor = rows.length > limit && last ? encodeCursor({ name_key: last.name_key, cin: last.cin }) : null;
 
-      res.set('Cache-Control', 'public, max-age=3600');
+      cacheable(res, await dataTtl(DAY));
       return res.status(200).json({
         success: true,
         data: slice.map(rowToCompany),
@@ -262,7 +333,8 @@ function createApp(options = {}) {
 
   v1.get('/companies', async (req, res, next) => {
     try {
-      const rawState = String(req.query.state || '').trim().toLowerCase();
+      const asked = String(req.query.state || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      const rawState = Object.hasOwn(STATE_ALIASES, asked) ? STATE_ALIASES[asked] : asked;
       if (!rawState) {
         return sendError(res, 400, 'MISSING_PARAM', 'Query parameter "state" is required.');
       }
@@ -273,14 +345,13 @@ function createApp(options = {}) {
       }
       const limit = limitParsed.value;
 
-      const statesRes = await db.execute('SELECT state FROM state_counts ORDER BY state');
-      const validStates = statesRes.rows.map((r) => r.state);
-      if (!validStates.includes(rawState)) {
+      // The fixed list, not state_counts: a state still loading is not an unknown state.
+      if (!DEFAULT_STATES.includes(rawState)) {
         return sendError(
           res,
           404,
           'UNKNOWN_STATE',
-          `Unknown state "${rawState}". Valid states: ${validStates.join(', ')}`
+          `Unknown state "${asked.slice(0, 60)}". Valid states: ${DEFAULT_STATES.join(', ')}`
         );
       }
 
@@ -293,18 +364,36 @@ function createApp(options = {}) {
         }
       }
 
-      const sql = cursor
-        ? `SELECT ${COMPANY_COLUMNS} FROM companies WHERE company_state_code = ? AND cin > ? ORDER BY cin LIMIT ?`
-        : `SELECT ${COMPANY_COLUMNS} FROM companies WHERE company_state_code = ? ORDER BY cin LIMIT ?`;
-      const args = cursor ? [rawState, cursor.cin, limit + 1] : [rawState, limit + 1];
+      const after = cursor?.cin || '';
+      const key = `state:${JSON.stringify([rawState, limit, after])}`;
+      const page = await cached(key, 5 * MINUTE * 1000, async () => {
+        if (await hasStateIndex()) {
+          const result = await query(
+            `SELECT ${COMPANY_COLUMNS} FROM companies INDEXED BY idx_companies_state
+             WHERE company_state_code = ? AND cin > ? ORDER BY cin LIMIT ?`,
+            [rawState, after, limit + 1]
+          );
+          const rows = result.rows.slice(0, limit);
+          return { rows, next: result.rows.length > limit ? rows[rows.length - 1].cin : null };
+        }
+        // No index yet: look at a fixed window of rows instead of the whole table.
+        const window = (await query('SELECT cin, company_state_code FROM companies WHERE cin > ? ORDER BY cin LIMIT ?', [after, scanWindow])).rows;
+        const matches = window.filter((r) => r.company_state_code === rawState).map((r) => r.cin);
+        const cins = matches.slice(0, limit);
+        let next = null;
+        if (matches.length > limit) next = cins[cins.length - 1];
+        else if (window.length === scanWindow) next = window[window.length - 1].cin;
+        if (cins.length === 0) return { rows: [], next };
+        const result = await query(
+          `SELECT ${COMPANY_COLUMNS} FROM companies WHERE cin IN (${cins.map(() => '?').join(', ')}) ORDER BY cin`,
+          cins
+        );
+        return { rows: result.rows, next };
+      });
+      const slice = page.rows;
+      const nextCursor = page.next ? encodeCursor({ cin: page.next }) : null;
 
-      const result = await db.execute({ sql, args });
-      const hasMore = result.rows.length > limit;
-      const slice = hasMore ? result.rows.slice(0, limit) : result.rows;
-      const last = slice[slice.length - 1];
-      const nextCursor = hasMore && last ? encodeCursor({ cin: last.cin }) : null;
-
-      res.set('Cache-Control', 'public, max-age=3600');
+      cacheable(res, await dataTtl(DAY));
       return res.status(200).json({
         success: true,
         data: slice.map(rowToCompany),
@@ -322,9 +411,8 @@ function createApp(options = {}) {
 
   v1.get('/stats/state', async (req, res, next) => {
     try {
-      const result = await db.execute('SELECT state, total FROM state_counts ORDER BY state');
-      const rows = result.rows.map((r) => ({ state: r.state, total: Number(r.total) }));
-      res.set('Cache-Control', 'public, max-age=3600');
+      const rows = await readStats();
+      cacheable(res, await dataTtl(HOUR));
       return res.status(200).json({
         success: true,
         data: rows,
@@ -343,6 +431,10 @@ function createApp(options = {}) {
 
   app.use((err, req, res, _next) => {
     const status = err.status || err.statusCode || 500;
+    if (status === 503) {
+      res.set('Retry-After', '30');
+      return sendError(res, 503, 'DB_UNAVAILABLE', err.message);
+    }
     if (status >= 500) console.error(err);
     sendError(res, status, status >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST', status >= 500 ? 'Internal server error.' : err.message);
   });

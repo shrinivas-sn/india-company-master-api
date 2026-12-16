@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { createDbClient, initSchema, normalizeRecord } = require('../src/db');
+const { createDbClient, initSchema, createStateIndex, normalizeRecord, DEFAULT_STATES } = require('../src/db');
 
 const RESOURCE_ID = '4dbe5667-7b6b-41d7-82af-211562424d9a';
 const BASE_URL = `https://api.data.gov.in/resource/${RESOURCE_ID}`;
@@ -12,46 +12,6 @@ const PACE_MS = 1000;
 const MAX_WRITE_BUDGET = 8000000;
 const RETRY_WAITS_MS = [5000, 15000, 45000, 60000, 90000];
 const MAX_ATTEMPTS = 6; // first try plus 5 retries
-
-const DEFAULT_STATES = [
-  'andaman and nicobar islands',
-  'andhra pradesh',
-  'arunachal pradesh',
-  'assam',
-  'bihar',
-  'chandigarh',
-  'chattisgarh',
-  'dadra & nagar haveli',
-  'daman and diu',
-  'delhi',
-  'goa',
-  'gujarat',
-  'haryana',
-  'himachal pradesh',
-  'jammu & kashmir',
-  'jharkhand',
-  'karnataka',
-  'kerala',
-  'ladakh',
-  'lakshadweep',
-  'madhya pradesh',
-  'maharashtra',
-  'manipur',
-  'meghalaya',
-  'mizoram',
-  'nagaland',
-  'orissa',
-  'pondicherry',
-  'punjab',
-  'rajasthan',
-  'sikkim',
-  'tamil nadu',
-  'telangana',
-  'tripura',
-  'uttar pradesh',
-  'uttarakhand',
-  'west bengal',
-];
 
 const LARGEST_STATES = [
   'maharashtra', 'delhi', 'west bengal', 'uttar pradesh', 'karnataka', 'tamil nadu',
@@ -245,6 +205,7 @@ async function runIngest({
   runId = new Date().toISOString(),
   deadlineMs = null,
   finalize = true,
+  stateIndex = false,
 } = {}) {
   const ownClient = !db;
   const client = db || createDbClient();
@@ -374,6 +335,9 @@ async function runIngest({
       args: [sourceUpdatedDate || '', String(rowCount), ingestedAt],
     });
 
+    // Costs one row write per company, so it must not share a month with the first load.
+    if (stateIndex) await createStateIndex(client);
+
     return { complete: true, rowsWritten, rowCount, sourceUpdatedDate, ingestedAt };
   } finally {
     if (ownClient) client.close();
@@ -400,6 +364,8 @@ function parseCliArgs(argv) {
     } else if (argv[i] === '--finalize') {
       // Every state should already be done; this only writes counts and meta.
       args.states = DEFAULT_STATES;
+      // December 2026 has no room left for it under Turso's 10M monthly writes.
+      args.stateIndex = Date.now() >= Date.parse('2027-01-01T00:00:00Z');
     }
   }
   return args;
