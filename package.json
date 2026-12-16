@@ -1,0 +1,17 @@
+{
+  "name": "india-company-master-api",
+  "author": "Shrinivas Nemagoudar (https://www.shrinivasn.com/)",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free, keyless REST API for Ministry of Corporate Affairs (MCA) company master lookup.",
+  "scripts": {
+    "start": "node backend/src/index.js",
+    "test": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "build": "cd frontend && npm ci --no-audit --no-fund && npm run build",
+    "verify": "npm test && npm run test:frontend && npm run build && npm --prefix frontend run test:build && npm --prefix frontend run verify:seo"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

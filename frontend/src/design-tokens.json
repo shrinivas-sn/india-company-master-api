@@ -1,0 +1,137 @@
+{
+  "palette": {
+    "id": "zinc-emerald",
+    "name": "Zinc Emerald (Terminal & DevTool)",
+    "mood": "technical, modern, developer-first",
+    "tokens": {
+      "bg_canvas": "#09090b",
+      "bg_card": "#18181b",
+      "primary": "#10b981",
+      "text_main": "#fafafa",
+      "text_muted": "#a1a1aa",
+      "border": "#27272a"
+    },
+    "contrast_ratio": {
+      "text_to_card": 13.1
+    }
+  },
+  "typography": {
+    "id": "inter-jetbrains",
+    "name": "Inter + JetBrains Mono",
+    "heading_font": "Inter, sans-serif",
+    "body_font": "Inter, sans-serif",
+    "mono_font": "'JetBrains Mono', monospace",
+    "font_features": "cv02, tabular-nums"
+  },
+  "motion": {
+    "curve": {
+      "id": "snappy-utilitarian",
+      "spring": {
+        "stiffness": 400,
+        "damping": 30,
+        "mass": 0.7
+      },
+      "duration_ms": 120,
+      "best_for": "button-clicks, tab-switches"
+    },
+    "patterns": [
+      {
+        "id": "sliding-tab-pill",
+        "duration_ms": 160,
+        "curve_ref": "snappy-utilitarian"
+      },
+      {
+        "id": "copy-success-pop",
+        "duration_ms": 140,
+        "curve_ref": "fluid-tactile"
+      },
+      {
+        "id": "landing-scroll-reveal",
+        "duration_ms": 180,
+        "curve_ref": "smooth-editorial"
+      },
+      {
+        "id": "sticky-glass-nav",
+        "duration_ms": 120,
+        "curve_ref": "snappy-utilitarian"
+      }
+    ]
+  },
+  "css_variables": {
+    "--bg-canvas": "#09090b",
+    "--bg-card": "#18181b",
+    "--primary": "#10b981",
+    "--text-main": "#fafafa",
+    "--text-muted": "#a1a1aa",
+    "--border": "#27272a",
+    "--font-heading": "Inter, sans-serif",
+    "--font-body": "Inter, sans-serif",
+    "--font-mono": "'JetBrains Mono', monospace",
+    "--motion-duration": "120ms",
+    "--spring-stiffness": "400",
+    "--spring-damping": "30",
+    "--spring-mass": "0.7"
+  },
+  "checklists": {
+    "palette": {
+      "mandatory_checks": [
+        {
+          "id": "wcag_contrast_normal_text",
+          "rule": "Contrast between text_main and bg_card must be >= 4.5:1 (WCAG AA)",
+          "verification_method": "Deterministic Luminance Math",
+          "failure_action": "Hard Reject"
+        },
+        {
+          "id": "wcag_contrast_large_text",
+          "rule": "Contrast between primary headers and bg_canvas must be >= 3.0:1 (WCAG AA Large)",
+          "verification_method": "Deterministic Luminance Math",
+          "failure_action": "Hard Reject"
+        },
+        {
+          "id": "dark_light_readability",
+          "rule": "All text and interactive states must remain legible under system dark/light switching",
+          "verification_method": "CSS Variable Token Audit",
+          "failure_action": "Hard Reject"
+        }
+      ]
+    },
+    "typography": {
+      "mandatory_checks": [
+        {
+          "id": "tabular_figures_present",
+          "rule": "Code numbers, financial amounts, and latency metrics must support tabular-nums",
+          "verification_method": "CSS font-feature-settings check",
+          "failure_action": "Warning / Add fallback"
+        },
+        {
+          "id": "cdn_fallback_stack",
+          "rule": "Must declare system fallback fonts (-apple-system, sans-serif) to prevent FOUT layout shift",
+          "verification_method": "Font family string parser",
+          "failure_action": "Hard Reject"
+        }
+      ]
+    },
+    "motion": {
+      "mandatory_checks": [
+        {
+          "id": "prefers_reduced_motion_enforced",
+          "rule": "Must wrap animations in @media (prefers-reduced-motion: reduce) or motion.div with shouldReduceMotion",
+          "verification_method": "AST scanner / Slop linter",
+          "failure_action": "Hard Reject"
+        },
+        {
+          "id": "duration_cap_250ms",
+          "rule": "Micro-interactions and transitions must not exceed 250ms to prevent sluggish UI feel",
+          "verification_method": "Motion duration parser",
+          "failure_action": "Hard Reject"
+        },
+        {
+          "id": "no_transition_all",
+          "rule": "Must animate specific CSS properties (opacity, transform) rather than wasteful transition: all",
+          "verification_method": "CSS AST scanner",
+          "failure_action": "Hard Reject"
+        }
+      ]
+    }
+  }
+}

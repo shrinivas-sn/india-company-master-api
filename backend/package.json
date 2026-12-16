@@ -1,0 +1,17 @@
+{
+  "name": "india-company-master-api-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend for India Company Master Data (MCA) Lookup API",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.5.2"
+  }
+}

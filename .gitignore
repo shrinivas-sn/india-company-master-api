@@ -1,0 +1,10 @@
+.env
+.env.local
+node_modules/
+dist/
+build/
+.vercel
+local.db
+local.db-*
+frontend/dist/
+frontend/dist-ssr/
