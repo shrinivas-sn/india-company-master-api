@@ -2,6 +2,7 @@
   "manifest_version": 1,
   "slug": "india-company-master",
   "name": "India Company Master Data (MCA) Lookup API",
+  "description": "Free, keyless REST API for Ministry of Corporate Affairs (MCA) company master lookup by CIN, name prefix, or state.",
   "one_liner": "Free, keyless REST API for Ministry of Corporate Affairs (MCA) company master lookup by CIN, name prefix, or state.",
   "category": "Economy and business",
   "repo": "https://github.com/shrinivas-sn/india-company-master-api",

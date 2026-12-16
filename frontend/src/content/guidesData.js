@@ -1,63 +1,71 @@
 export const GUIDES = [
   {
-    id: "getting-started-with-india-company-master",
-    title: "Getting Started with India Company Master Data (MCA) Lookup API: Free & Keyless Integration",
-    summary: "A practical guide to integrating the keyless India Company Master Data (MCA) Lookup API REST API in Node.js, Python, and frontend applications with zero authentication overhead.",
-    readTime: "4 min read",
-    category: "Quickstart & Integration",
-    date: "Sep 2026",
-    keywords: ["india-company-master tutorial", "free api integration", "keyless rest api india", "india-company-master quickstart"],
+    id: 'cin-lookup-and-format-validation',
+    title: 'CIN Lookup and 21-Character Format Validation',
+    summary: 'How to validate and look up Indian Corporate Identification Numbers via GET /v1/company/{cin} without API keys.',
+    readTime: '4 min read',
+    category: 'Lookup & Validation',
+    date: '2026-12-16',
+    keywords: ['mca cin lookup api', 'cin validation regex', 'indian company master api'],
     sections: [
       {
-        heading: "Architecture & Philosophy",
-        content: "The India Company Master Data (MCA) Lookup API is engineered as a zero-friction, keyless public service. No API tokens, signups, or rate-limited client headers are required for standard query volumes."
+        heading: 'CIN Structure Checked by the API',
+        content: 'Every CIN is a 21-character uppercase identifier matching ^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$. Malformed CINs return HTTP 400 with error code INVALID_CIN; valid-format CINs absent from the dataset return HTTP 404.',
       },
       {
-        heading: "cURL Quickstart",
-        code: 'curl "https://india-company-master.vercel.app/v1/search?q=test"'
+        heading: 'Sample Lookup Request',
+        code: 'curl -s "https://india-company-master-api.vercel.app/v1/company/U27900GJ2025PTC166696"',
       },
       {
-        heading: "Fetch in JavaScript / TypeScript",
-        code: "const res = await fetch('https://india-company-master.vercel.app/v1/search?q=test');\nconst { success, data } = await res.json();\nconsole.log(data);"
-      }
-    ]
+        heading: 'Privacy & Scope Boundaries',
+        content: 'Responses include public corporate fields such as company name, ROC, capital, registration date, address, and industrial classification. Director names, DINs, and email addresses are not stored or served.',
+      },
+    ],
   },
   {
-    id: "data-dictionary-and-schemas",
-    title: "India Company Master Data (MCA) Lookup API Data Dictionary, Field Types, and Query Standards",
-    summary: "Complete schema breakdown of primary identifiers, attributes, and response structures returned by the service.",
-    readTime: "5 min read",
-    category: "Architecture & Standards",
-    date: "Sep 2026",
-    keywords: ["india-company-master data dictionary", "india-company-master json schema", "india-company-master field types"],
+    id: 'name-prefix-search-and-cursor-paging',
+    title: 'Company Name Prefix Search and Cursor Pagination',
+    summary: 'Using GET /v1/search?name= and GET /v1/companies?state= with keyset cursors and the 50-row page cap.',
+    readTime: '5 min read',
+    category: 'Search & Pagination',
+    date: '2026-12-16',
+    keywords: ['mca company search api', 'cursor pagination rest api', 'company name prefix india'],
     sections: [
       {
-        heading: "Core Object Schema",
-        content: "Every resource entity adheres to a strict canonical structure with normalized strings, null-safe numbers, and ISO timestamps where applicable."
+        heading: 'Indexed Prefix Matching',
+        content: 'The name parameter must be at least 3 characters after collapsing spaces. Queries match against the upper-cased name_key index, and limit is capped at 50 rows per page to avoid full-table scans.',
       },
       {
-        heading: "Error Handling & Status Codes",
-        content: "All non-200 responses return structured JSON: { success: false, error: 'Reason for failure' }. Missing required parameters return 400."
-      }
-    ]
+        heading: 'Paging Through Results',
+        code: 'curl -s "https://india-company-master-api.vercel.app/v1/search?name=EMSGLOB&limit=20"',
+      },
+      {
+        heading: 'State Browsing Without Extra Filters',
+        content: 'To page through companies in one state, use GET /v1/companies?state=gujarat&limit=20 and pass meta.next_cursor on subsequent calls. Status, class, and ROC filters are not supported in v1.',
+      },
+    ],
   },
   {
-    id: "production-best-practices",
-    title: "Production Best Practices: Caching, Fallbacks, and Client Reliability",
-    summary: "Strategies for high-throughput consumption of India Company Master Data (MCA) Lookup API including HTTP stale-while-revalidate and in-memory memoization.",
-    readTime: "6 min read",
-    category: "Engineering & Performance",
-    date: "Sep 2026",
-    keywords: ["caching rest api", "india-company-master performance", "resilient client integration"],
+    id: 'data-freshness-godl-and-state-counts',
+    title: 'Dataset Freshness, Precomputed State Counts, and GODL Attribution',
+    summary: 'Inspecting /v1/stats/state and /meta to track upstream MCA lag and GODL-India attribution.',
+    readTime: '4 min read',
+    category: 'Operations & Governance',
+    date: '2026-12-16',
+    keywords: ['godl india attribution', 'mca company counts by state', 'data.gov.in mca lag'],
     sections: [
       {
-        heading: "Edge Caching & Headers",
-        content: "Responses include public Cache-Control headers allowing reverse proxies, CDNs, and browser caches to reduce round-trips for read-heavy operations."
+        heading: 'Precomputed State Counts',
+        content: 'GET /v1/stats/state reads only the precomputed state_counts table so aggregate dashboards never scan millions of company rows.',
       },
       {
-        heading: "Client-Side In-Memory Cache Pattern",
-        code: "const cache = new Map();\nasync function fetchCached(query) {\n  if (cache.has(query)) return cache.get(query);\n  const res = await fetch('https://india-company-master.vercel.app/v1/search?q=' + encodeURIComponent(query));\n  const json = await res.json();\n  cache.set(query, json);\n  return json;\n}"
-      }
-    ]
-  }
+        heading: 'Checking Freshness and Attribution',
+        code: 'curl -s "https://india-company-master-api.vercel.app/meta"',
+      },
+      {
+        heading: 'Understanding Upstream Lag',
+        content: 'Monthly ingestion pulls state-by-state from data.gov.in under GODL-India. Because the upstream dataset is updated periodically by MCA, live MCA21 filings and financial statements are not included.',
+      },
+    ],
+  },
 ];

@@ -1,5 +1,6 @@
 {
   "name": "india-company-master-api-backend",
+  "author": "Shrinivas Nemagoudar (https://www.shrinivasn.com/)",
   "version": "1.0.0",
   "private": true,
   "description": "Backend for India Company Master Data (MCA) Lookup API",

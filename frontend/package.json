@@ -1,12 +1,16 @@
 {
   "name": "india-company-master-frontend",
+  "author": "Shrinivas Nemagoudar (https://www.shrinivasn.com/)",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/prerender.mjs",
-    "preview": "vite preview"
+    "build": "node scripts/og-image.mjs && vite build && vite build --ssr src/entry-server.jsx --outDir dist-ssr && node scripts/prerender.mjs",
+    "preview": "vite preview",
+    "verify:seo": "node scripts/verify-seo.mjs --dist dist",
+    "test": "vite build --ssr src/entry-server.jsx --outDir dist-ssr && node --test scripts/*.test.mjs",
+    "test:build": "node --test scripts/after-build/*.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

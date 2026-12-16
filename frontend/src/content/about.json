@@ -1,0 +1,12 @@
+{
+  "summary": "Why the India Company Master Data (MCA) Lookup API exists: Indian MCA company lookup by CIN or name as JSON, who built it, and how to report issues.",
+  "problem": "The official Ministry of Corporate Affairs company master dataset on data.gov.in requires an API key, forces a mandatory state filter on every query, and offers no prefix search across company names.",
+  "whyBuilt": "I built this API so developers can look up Indian companies by 21-character CIN or name prefix with one keyless CORS-enabled request. Director names, DINs, and email addresses are never stored or served.",
+  "audiences": [
+    "Fintech and B2B onboarding developers verifying company CINs",
+    "Compliance and KYB researchers checking RoC and industrial classification",
+    "Journalists and analysts querying state-level company registration counts"
+  ],
+  "howMade": "A monthly job fetches records state-by-state from data.gov.in under the Government Open Data License - India and upserts changed rows into a Turso libSQL database indexed on CIN and normalized company name.",
+  "updated": "2026-12-16"
+}

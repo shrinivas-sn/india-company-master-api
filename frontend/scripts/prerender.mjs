@@ -1,101 +1,138 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import React from 'react';
-import { renderToString } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
-import { createServer, loadEnv } from 'vite';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { GUIDES } from '../src/content/guidesData.js';
+import { metaForPath } from '../src/content/pageMeta.js';
+import { SITE_NAME } from '../src/content/site.js';
+import { writeSeoAndGeoFiles } from './geo.mjs';
+import { resolveSiteUrl } from './site-url.mjs';
 
-const projectDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const distDir = path.join(projectDir, 'dist');
-const fileEnv = loadEnv('production', projectDir, '');
-const productionHost = process.env.SITE_URL || fileEnv.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL && ('https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL)) || 'https://india-company-master.vercel.app';
-const siteUrl = new URL(productionHost);
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const DIST = join(ROOT, 'frontend', 'dist');
+const SSR_DIR = join(ROOT, 'frontend', 'dist-ssr');
+const IDENTITY = JSON.parse(readFileSync(join(ROOT, 'frontend', 'src', 'content', 'identity.json'), 'utf8'));
+const PERSON_REF = {
+  '@type': 'Person',
+  '@id': IDENTITY.person.id,
+  name: IDENTITY.person.name,
+  url: IDENTITY.person.url,
+  sameAs: IDENTITY.person.sameAs,
+};
 
-const escapeXml = (value) => String(value || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const template = await fs.readFile(path.join(distDir, 'index.html'), 'utf8');
-const vite = await createServer({ root: projectDir, server: { middlewareMode: true }, appType: 'custom', mode: 'production' });
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
-try {
-  const { AppContent } = await vite.ssrLoadModule('/src/App.jsx');
-  const { GUIDES } = await vite.ssrLoadModule('/src/content/guidesData.js');
+function buildJsonLd(siteUrl, route, meta) {
+  if (meta.guide) {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'TechArticle',
+      headline: meta.guide.title,
+      description: meta.guide.summary,
+      datePublished: meta.guide.date,
+      image: `${siteUrl}/og-image.png`,
+      author: PERSON_REF,
+      publisher: { '@type': 'Organization', name: SITE_NAME },
+      url: `${siteUrl}${route}`,
+    };
+  }
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebAPI',
+    name: SITE_NAME,
+    description: meta.description,
+    url: `${siteUrl}${route}`,
+    documentation: `${siteUrl}/docs`,
+    creator: PERSON_REF,
+    provider: PERSON_REF,
+  };
+}
 
-  const mainPages = [
-    {
-      route: '/',
-      file: path.join(distDir, 'index.html'),
-      title: 'India Company Master Data (MCA) Lookup API — Interactive API Playground',
-      description: 'Free, keyless REST API for Ministry of Corporate Affairs (MCA) company master lookup by CIN, name prefix, or state.'
-    },
-    {
-      route: '/chapters',
-      file: path.join(distDir, 'chapters', 'index.html'),
-      title: 'Directory & Explorer — India Company Master Data (MCA) Lookup API',
-      description: 'Explore schemas, categories, and live reference entries in India Company Master Data (MCA) Lookup API.'
-    },
-    {
-      route: '/docs',
-      file: path.join(distDir, 'docs', 'index.html'),
-      title: 'API Documentation & Endpoints — India Company Master Data (MCA) Lookup API',
-      description: 'Complete developer reference for keyless REST endpoints, query parameters, and JSON schemas.'
-    },
-    {
-      route: '/guides',
-      file: path.join(distDir, 'guides', 'index.html'),
-      title: 'Technical Guides & Reference — India Company Master Data (MCA) Lookup API',
-      description: 'Practical implementation tutorials, integration patterns, and best practices for India Company Master Data (MCA) Lookup API.'
-    },
-    {
-      route: '/status',
-      file: path.join(distDir, 'status', 'index.html'),
-      title: 'Service Status & Health — India Company Master Data (MCA) Lookup API',
-      description: 'Live uptime, operational status, and health diagnostics for India Company Master Data (MCA) Lookup API.'
+function buildHeadTags(siteUrl, route, meta, isNotFound) {
+  const canonicalUrl = `${siteUrl}${route === '/' ? '/' : route}`;
+  const ogImage = `${siteUrl}/og-image.png`;
+  const title = escapeHtml(meta.title);
+  const desc = escapeHtml(meta.description);
+  const robots = isNotFound ? 'noindex, follow' : 'index, follow';
+  const jsonLd = JSON.stringify(buildJsonLd(siteUrl, route, meta)).replace(/</g, '\\u003c');
+  const websiteLd =
+    route === '/' && !isNotFound
+      ? JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          '@id': `${siteUrl}/#website`,
+          url: siteUrl,
+          name: SITE_NAME,
+          publisher: PERSON_REF,
+        }).replace(/</g, '\\u003c')
+      : null;
+
+  return [
+    `<title>${title}</title>`,
+    `<meta name="description" content="${desc}" />`,
+    `<meta name="robots" content="${robots}" />`,
+    `<link rel="canonical" href="${canonicalUrl}" />`,
+    `<meta property="og:type" content="${meta.guide ? 'article' : 'website'}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${desc}" />`,
+    `<meta property="og:url" content="${canonicalUrl}" />`,
+    `<meta property="og:image" content="${ogImage}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${desc}" />`,
+    `<meta name="twitter:image" content="${ogImage}" />`,
+    `<script type="application/ld+json">${jsonLd}</script>`,
+    ...(websiteLd ? [`<script type="application/ld+json">${websiteLd}</script>`] : []),
+  ].join('\n    ');
+}
+
+function injectPage(template, appHtml, headTags) {
+  const stripped = template
+    .replace(/<title>[\s\S]*?<\/title>/i, '')
+    .replace(/<meta\s+name="description"[^>]*>/i, '')
+    .replace('</head>', `    ${headTags}\n  </head>`);
+  return stripped.replace('<div id="root"></div>', `<div id="root">${appHtml}</div>`);
+}
+
+async function main() {
+  const siteUrl = resolveSiteUrl();
+  const template = readFileSync(join(DIST, 'index.html'), 'utf8');
+  const { render } = await import(pathToFileURL(join(SSR_DIR, 'entry-server.js')).href);
+
+  const routes = ['/', '/docs', '/playground', '/guides', '/status', '/about', ...GUIDES.map((g) => `/guides/${g.id}`)];
+
+  for (const route of routes) {
+    const meta = metaForPath(route);
+    const appHtml = render(route, siteUrl);
+    const html = injectPage(template, appHtml, buildHeadTags(siteUrl, route, meta, false));
+
+    if (route === '/') {
+      writeFileSync(join(DIST, 'index.html'), html, 'utf8');
+    } else {
+      const targetDir = join(DIST, route.slice(1));
+      mkdirSync(targetDir, { recursive: true });
+      writeFileSync(join(targetDir, 'index.html'), html, 'utf8');
     }
-  ];
-
-  const guidePages = GUIDES.map((g) => ({
-    route: '/guides/' + g.id,
-    file: path.join(distDir, 'guides', g.id, 'index.html'),
-    title: g.title + ' — India Company Master Data (MCA) Lookup API',
-    description: g.summary
-  }));
-
-  const allPages = [...mainPages, ...guidePages];
-
-  for (const page of allPages) {
-    const body = renderToString(React.createElement(MemoryRouter, { initialEntries: [page.route] }, React.createElement(AppContent)));
-    const canonical = new URL(page.route, siteUrl).href;
-    const html = template
-      .replace('<div id="root"></div>', '<div id="root">' + body + '</div>')
-      .replace(/<title>[^<]*<\/title>/, '<title>' + escapeXml(page.title) + '</title>')
-      .replace(/<meta name="description" content="[^"]*"\s*\/>/, '<meta name="description" content="' + escapeXml(page.description) + '" />')
-      .replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, '<link rel="canonical" href="' + escapeXml(canonical) + '" />')
-      .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, '<meta property="og:url" content="' + escapeXml(canonical) + '" />');
-
-    await fs.mkdir(path.dirname(page.file), { recursive: true });
-    await fs.writeFile(page.file, html);
   }
 
-  // Generate sitemap.xml with all canonical pages
-  const today = new Date().toISOString().split('T')[0];
-  const sitemapEntries = allPages.map((page) => {
-    const loc = new URL(page.route, siteUrl).href;
-    const priority = page.route === '/' ? '1.0' : page.route.startsWith('/guides/') ? '0.8' : '0.9';
-    return '  <url>\n    <loc>' + escapeXml(loc) + '</loc>\n    <lastmod>' + today + '</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>' + priority + '</priority>\n  </url>';
-  }).join('\n');
-
-  await fs.writeFile(
-    path.join(distDir, 'sitemap.xml'),
-    '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + sitemapEntries + '\n</urlset>\n'
+  const notFoundMeta = metaForPath('/404');
+  const notFoundHtml = injectPage(
+    template,
+    render('/404', siteUrl),
+    buildHeadTags(siteUrl, '/404', notFoundMeta, true),
   );
+  writeFileSync(join(DIST, '404.html'), notFoundHtml, 'utf8');
 
-  // Generate robots.txt
-  await fs.writeFile(
-    path.join(distDir, 'robots.txt'),
-    'User-agent: *\nAllow: /\n\nSitemap: ' + siteUrl.href + 'sitemap.xml\n'
-  );
-
-  console.log('[prerender] Rendered ' + allPages.length + ' routes into static HTML and generated sitemap.xml.');
-} finally {
-  await vite.close();
+  writeSeoAndGeoFiles(DIST, siteUrl, routes);
+  console.log(`Prerendered ${routes.length} routes + 404.html for ${siteUrl}`);
 }
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
