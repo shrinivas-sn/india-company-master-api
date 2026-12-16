@@ -1,0 +1,43 @@
+name: Backfill MCA Company Master (temporary)
+
+# Delete this file once all 37 states are loaded. It disables itself then.
+# Each run continues from the (state, offset) checkpoints saved in Turso.
+
+on:
+  schedule:
+    - cron: '7 */2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: mca-ingest
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install backend dependencies
+        run: npm --prefix backend ci --no-audit --no-fund
+      - name: Load the next pages
+        id: load
+        env:
+          DATA_GOV_API_KEY: ${{ secrets.DATA_GOV_API_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          DATA_GOV_RELAY_URL: ${{ vars.DATA_GOV_RELAY_URL || 'https://india-company-master-api.vercel.app/api/data-gov' }}
+          INGEST_RELAY_SECRET: ${{ secrets.INGEST_RELAY_SECRET }}
+        run: node backend/scripts/ingest.js --run-id backfill --max-minutes 330
+      - name: Disable this workflow when complete
+        if: steps.load.outputs.complete == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable backfill.yml --repo "$GITHUB_REPOSITORY"

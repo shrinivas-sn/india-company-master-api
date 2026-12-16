@@ -7,7 +7,7 @@ const { createHash, timingSafeEqual } = require('node:crypto');
 const RESOURCE_ID = '4dbe5667-7b6b-41d7-82af-211562424d9a';
 const BASE_URL = 'https://api.data.gov.in/resource';
 const MAX_LIMIT = 1000;
-const UPSTREAM_TIMEOUT_MS = 20000;
+const UPSTREAM_TIMEOUT_MS = 28000;
 
 const digest = (text) => createHash('sha256').update(text).digest();
 const wholeNumber = (value) => (typeof value === 'string' && /^\d{1,7}$/.test(value.trim()) ? Number(value.trim()) : null);

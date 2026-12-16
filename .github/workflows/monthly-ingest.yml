@@ -1,19 +1,26 @@
 name: Monthly MCA Company Master Ingest
 
+# Four state shards, then one job that writes counts and meta.
+# "Re-run failed jobs" resumes from the offsets saved this month.
+
 on:
   schedule:
     - cron: '17 5 3 * *'
   workflow_dispatch:
 
 concurrency:
-  group: monthly-ingest
+  group: mca-ingest
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  ingest:
+  shard:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -23,11 +30,31 @@ jobs:
           node-version: '22'
       - name: Install backend dependencies
         run: npm --prefix backend ci --no-audit --no-fund
-      - name: Run monthly MCA ingest
+      - name: Ingest shard
         env:
           DATA_GOV_API_KEY: ${{ secrets.DATA_GOV_API_KEY }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           DATA_GOV_RELAY_URL: ${{ vars.DATA_GOV_RELAY_URL || 'https://india-company-master-api.vercel.app/api/data-gov' }}
           INGEST_RELAY_SECRET: ${{ secrets.INGEST_RELAY_SECRET }}
-        run: node backend/scripts/ingest.js
+        run: node backend/scripts/ingest.js --shard ${{ matrix.shard }}/4 --run-id "monthly-$(date -u +%Y-%m)" --max-minutes 335
+
+  finalize:
+    needs: shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install backend dependencies
+        run: npm --prefix backend ci --no-audit --no-fund
+      - name: Write state counts and meta
+        env:
+          DATA_GOV_API_KEY: ${{ secrets.DATA_GOV_API_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          DATA_GOV_RELAY_URL: ${{ vars.DATA_GOV_RELAY_URL || 'https://india-company-master-api.vercel.app/api/data-gov' }}
+          INGEST_RELAY_SECRET: ${{ secrets.INGEST_RELAY_SECRET }}
+        run: node backend/scripts/ingest.js --finalize --run-id "monthly-$(date -u +%Y-%m)"
