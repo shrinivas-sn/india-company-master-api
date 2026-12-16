@@ -23,12 +23,19 @@ Director names, Director Identification Numbers (DINs), and email addresses from
 |---|---|---|
 | `GET /v1/company/{cin}` | Exact lookup by 21-char CIN or LLPIN (`ACQ-3882`) | Must match the CIN pattern `^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$` or `^[A-Z]{3}-[0-9]{4}$` (400 if malformed, 404 if absent) |
 | `GET /v1/search?name={prefix}` | Case-insensitive company name prefix search | `name` ≥ 3 characters; `limit` default 20, max 50; cursor pagination via `cursor` |
-| `GET /v1/companies?state={state}` | Cursor-paged company list for one lower-case state | `state` required and validated against `state_counts`; `limit` default 20, max 50; no other filters in v1 |
+| `GET /v1/companies?state={state}` | Cursor-paged company list for one lower-case state | `state` required (`odisha`, `puducherry` and `chhattisgarh` also accepted); a page may hold fewer than `limit` rows, so follow `next_cursor` until it is null; `limit` default 20, max 50; no other filters in v1 |
 | `GET /v1/stats/state` | Precomputed company counts per state | Reads only `state_counts` |
 | `GET /meta` | Dataset `source_updated_date`, `row_count`, `ingested_at`, attribution, licence | — |
 | `GET /health` | Service health check | `Cache-Control: no-store` |
 
-Rate limit: **100 requests per 15 minutes per IP** across `/v1/*`. No API key or signup required.
+## Rate limits and retries
+
+No API key or signup required. Each IP can make **600 requests per 15 minutes**; answers served from the CDN cache do not count.
+
+- Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (cached ones may show old values).
+- Over the limit: HTTP 429, `error.code` `RATE_LIMITED`, `error.retry_after_seconds` and `Retry-After`. Wait, then continue from the same cursor.
+- Bulk reading: use `limit=50`, follow `meta.next_cursor` one request at a time, and keep what you already have.
+- HTTP 503 `DB_UNAVAILABLE`: retry after `Retry-After` seconds.
 
 ## Local Development
 

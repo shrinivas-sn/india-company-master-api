@@ -109,3 +109,23 @@ test('state spellings, unfinished states and oversized input', async () => {
   assert.equal(prefixBounds('AB\u{1F600}')[1], 'AB\u{1F601}');
   await s.close();
 });
+
+test('a rate-limited caller is told the limit, how long to wait and how to fetch more', async () => {
+  const s = await serve(await seed(), { rateLimit: true, rateLimitMax: 2 });
+  const first = await s.get(`/v1/company/${cinOf(1)}`);
+  assert.ok(first.headers.get('ratelimit-remaining'));
+  await s.get(`/v1/company/${cinOf(2)}`);
+  const res = await s.get(`/v1/company/${cinOf(3)}`);
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.ok(Number(res.headers.get('retry-after')) > 0);
+  assert.match(res.headers.get('access-control-expose-headers'), /Retry-After/);
+  const e = res.body.error;
+  assert.equal(e.code, 'RATE_LIMITED');
+  assert.ok(e.retry_after_seconds > 0 && e.retry_after_seconds <= 900);
+  assert.equal(e.limit, 2);
+  assert.equal(e.window_seconds, 900);
+  assert.ok(e.tips.length > 0);
+  assert.equal((await s.get('/health')).status, 200);
+  await s.close();
+});

@@ -1,5 +1,5 @@
 import React from 'react';
-import { API_ENDPOINTS } from '../content/apiReference';
+import { API_ENDPOINTS, RATE_LIMIT_GUIDE } from '../content/apiReference';
 import { useSiteOrigin } from '../lib/site';
 
 export default function DocsPage() {
@@ -10,7 +10,7 @@ export default function DocsPage() {
       <section className="card">
         <h1>API Documentation</h1>
         <p className="hero-lead">
-          Keyless, CORS-enabled REST endpoints returning standard JSON envelopes. Rate limit: 100 requests per 15 minutes per IP.
+          Keyless, CORS-enabled REST endpoints returning standard JSON envelopes. Rate limit: 600 requests per 15 minutes per IP.
         </p>
 
         {API_ENDPOINTS.map((ep) => (
@@ -25,6 +25,15 @@ export default function DocsPage() {
             <pre className="code-block">{`curl -s "${origin}${ep.example}"`}</pre>
           </div>
         ))}
+      </section>
+
+      <section className="card">
+        <h2>Rate limits and retries</h2>
+        <ul>
+          {RATE_LIMIT_GUIDE.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
       </section>
     </div>
   );

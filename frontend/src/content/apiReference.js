@@ -1,3 +1,11 @@
+export const RATE_LIMIT_GUIDE = [
+  'No key or signup. Each IP can make 600 requests in 15 minutes; answers served from the CDN cache do not count.',
+  'Every answer from the server carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers (cached answers may show old values).',
+  'Over the limit you get HTTP 429 with error.code RATE_LIMITED, error.retry_after_seconds and a Retry-After header. Wait, then continue from the same cursor.',
+  'To fetch a lot, use limit=50, follow meta.next_cursor one request at a time, and keep what you already have.',
+  'HTTP 503 with DB_UNAVAILABLE means the database is busy: retry after the Retry-After seconds.',
+];
+
 export const API_ENDPOINTS = [
   {
     method: 'GET',

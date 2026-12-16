@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { API_ENDPOINTS } from '../src/content/apiReference.js';
+import { API_ENDPOINTS, RATE_LIMIT_GUIDE } from '../src/content/apiReference.js';
 import { ATTRIBUTION, SITE_NAME } from '../src/content/site.js';
 
 const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'content');
@@ -19,6 +19,9 @@ export function buildLlmsTxt(siteUrl) {
     '',
     '## Endpoints',
     ...API_ENDPOINTS.map((ep) => `- \`${ep.method} ${ep.path}\` — ${ep.summary}`),
+    '',
+    '## Rate limits and retries',
+    ...RATE_LIMIT_GUIDE.map((line) => `- ${line}`),
     '',
     '## Example requests',
     ...MANIFEST.routes.filter((r) => r.kind === 'api').map((r) => `- ${siteUrl}${r.path}`),
@@ -74,7 +77,7 @@ export function buildOpenApiSpec(siteUrl) {
           },
           ...(hasParams ? { 400: { description: 'Validation error' } } : {}),
           ...(hasCin ? { 404: { description: 'Company not found' } } : {}),
-          ...(isV1 ? { 429: { description: 'Rate limit exceeded (100 req / 15 min / IP)' } } : {}),
+          ...(isV1 ? { 429: { description: 'Rate limit exceeded (600 requests / 15 min / IP); see Retry-After' } } : {}),
         },
       },
     };

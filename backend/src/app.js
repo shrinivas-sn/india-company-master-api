@@ -16,6 +16,15 @@ const MAX_NAME_LENGTH = 200;
 const MAX_CURSOR_LENGTH = 600;
 const SCAN_WINDOW = 5000; // rows one state page may read while there is no state index
 const DB_TIMEOUT_MS = 8000;
+// Per IP, counted per server instance. Responses served by the CDN never reach the count.
+const RATE_LIMIT = 600;
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const RATE_TIPS = [
+  'Wait retry_after_seconds, then continue from the same cursor; nothing is lost.',
+  'Ask for limit=50 to get the most rows per request.',
+  'Follow meta.next_cursor instead of starting again from the first page.',
+  'Keep responses you already have: the data changes about once a month.',
+];
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -93,6 +102,7 @@ function createApp(options = {}) {
       origin: '*',
       methods: ['GET', 'HEAD', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Accept'],
+      exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset'],
       maxAge: DAY,
     })
   );
@@ -100,20 +110,27 @@ function createApp(options = {}) {
   if (options.rateLimit !== false) {
     app.use(
       rateLimit({
-        windowMs: 15 * 60 * 1000,
-        max: options.rateLimitMax || 100,
+        windowMs: RATE_WINDOW_MS,
+        limit: options.rateLimitMax || RATE_LIMIT,
         standardHeaders: true,
         legacyHeaders: false,
-        handler: (req, res, next, opts) => {
+        skip: (req) => req.path === '/health',
+        handler: (req, res, _next, opts) => {
+          const resetAt = req.rateLimit?.resetTime?.getTime() ?? Date.now() + RATE_WINDOW_MS;
+          const wait = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
           res.set('Cache-Control', 'no-store');
-          res.status(opts.statusCode).json(opts.message);
-        },
-        message: {
-          success: false,
-          error: {
-            code: 'RATE_LIMITED',
-            message: 'Too many requests. Rate limit is 100 requests per 15 minutes.',
-          },
+          res.set('Retry-After', String(wait));
+          res.status(429).json({
+            success: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: `You reached ${opts.limit} requests in 15 minutes. Try again in ${wait} seconds.`,
+              limit: opts.limit,
+              window_seconds: RATE_WINDOW_MS / 1000,
+              retry_after_seconds: wait,
+              tips: RATE_TIPS,
+            },
+          });
         },
       })
     );
