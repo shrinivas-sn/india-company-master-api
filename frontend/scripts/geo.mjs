@@ -1,3 +1,4 @@
+import { withMoreApis } from './more-apis.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,11 @@ const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', '
 const IDENTITY = JSON.parse(readFileSync(join(CONTENT_DIR, 'identity.json'), 'utf8'));
 const MANIFEST = JSON.parse(readFileSync(join(CONTENT_DIR, '..', '..', '..', 'api.json'), 'utf8'));
 
-export function buildLlmsTxt(siteUrl) {
+export function buildLlmsTxt(...args) {
+  return withMoreApis(baseLlmsTxt(...args));
+}
+
+function baseLlmsTxt(siteUrl) {
   const lines = [
     `# ${SITE_NAME}`,
     '',

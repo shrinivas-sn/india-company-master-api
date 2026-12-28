@@ -123,7 +123,7 @@ export default function AboutPage() {
               {portfolio.map((p) => (
                 <li key={p.portal}>
                   <a href={p.portal}>{p.name}</a>
-                  {` — ${p.oneLiner}`}
+                  {` — ${p.oneLiner}${p.category ? ` (${p.category})` : ''}`}
                 </li>
               ))}
             </ul>
