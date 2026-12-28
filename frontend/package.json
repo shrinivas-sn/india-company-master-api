@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/og-image.mjs && vite build && vite build --ssr src/entry-server.jsx --outDir dist-ssr && node scripts/prerender.mjs",
+    "build": "node scripts/og-image.mjs && vite build && vite build --ssr src/entry-server.jsx --outDir dist-ssr && node scripts/prerender.mjs && node scripts/credit.mjs",
     "preview": "vite preview",
     "verify:seo": "node scripts/verify-seo.mjs --dist dist",
     "test": "vite build --ssr src/entry-server.jsx --outDir dist-ssr && node --test scripts/*.test.mjs",
