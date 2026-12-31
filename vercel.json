@@ -13,10 +13,10 @@
     }
   },
   "rewrites": [
-    { "source": "/health", "destination": "/api/index.js" },
-    { "source": "/meta", "destination": "/api/index.js" },
-    { "source": "/v1", "destination": "/api/index.js" },
-    { "source": "/v1/(.*)", "destination": "/api/index.js" },
+    { "source": "/health", "destination": "https://india-company-master-api.shrinu.workers.dev/health" },
+    { "source": "/meta", "destination": "https://india-company-master-api.shrinu.workers.dev/meta" },
+    { "source": "/v1", "destination": "https://india-company-master-api.shrinu.workers.dev/v1" },
+    { "source": "/v1/(.*)", "destination": "https://india-company-master-api.shrinu.workers.dev/v1/$1" },
     { "source": "/docs", "destination": "/docs/index.html" },
     { "source": "/playground", "destination": "/playground/index.html" },
     { "source": "/status", "destination": "/status/index.html" },
@@ -26,6 +26,7 @@
     { "source": "/guides/:slug", "destination": "/guides/:slug/index.html" }
   ],
   "headers": [
+    { "source": "/v1/(.*)", "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }] },
     {
       "source": "/health",
       "headers": [{ "key": "Cache-Control", "value": "no-store" }]
